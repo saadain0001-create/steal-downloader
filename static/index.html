@@ -410,6 +410,21 @@ function bindTime(input, range, isStart) {
 }
 bindTime($("tStart"), rS, true); bindTime($("tEnd"), rE, false);
 
+/* ---------- server calls ---------- */
+// Render shows an HTML page while the server wakes up or restarts; turn that into a clear message.
+async function api(url, body) {
+  let res;
+  try {
+    res = await fetch(url, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+  } catch { throw Object.assign(new Error("Can't reach the server. Check your internet and try again."), { transient: true }); }
+  const text = await res.text();
+  let data;
+  try { data = JSON.parse(text); }
+  catch { throw Object.assign(new Error("The server is waking up or restarting. Wait a minute and try again."), { transient: true }); }
+  if (!res.ok && !data.error) data.error = "Something went wrong. Try again.";
+  return { ok: res.ok, status: res.status, data };
+}
+
 /* ---------- fetch info ---------- */
 $("paste").addEventListener("click", async () => {
   try { $("url").value = (await navigator.clipboard.readText()).trim(); fetchInfo(); }
@@ -427,9 +442,8 @@ async function fetchInfo() {
   $("result").classList.remove("show"); $("skeleton").classList.add("show");
   $("fetch").disabled = true; $("fetch").innerHTML = '<div class="spin"></div>';
   try {
-    const res = await fetch("/api/info", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }) });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Couldn't read that link.");
+    const { ok, data } = await api("/api/info", { url });
+    if (!ok) throw new Error(data.error || "Couldn't read that link.");
     showInfo(data);
   } catch (err) {
     lastUrl = ""; toast(err.message);
@@ -486,9 +500,8 @@ $("go").addEventListener("click", async () => {
   $("go").disabled = true; $("goText").textContent = "Stealing…";
   $("progress").classList.add("show"); $("bar").classList.add("indet"); $("pstatus").textContent = "Starting…"; $("pinfo").textContent = "";
   try {
-    const res = await fetch("/api/download", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error);
+    const { ok, data } = await api("/api/download", body);
+    if (!ok) throw new Error(data.error);
     await poll(data.job);
   } catch (err) {
     toast(err.message || "Download failed."); $("progress").classList.remove("show");
@@ -498,9 +511,19 @@ $("go").addEventListener("click", async () => {
 });
 
 async function poll(job) {
+  let misses = 0;
   while (true) {
-    await new Promise(r => setTimeout(r, 600));
-    const p = await (await fetch(`/api/progress/${job}`)).json();
+    await new Promise(r => setTimeout(r, 1000));
+    let p;
+    try {
+      const r = await api(`/api/progress/${job}`);
+      if (r.status === 404) throw new Error("The server restarted and lost this download. Please try again" +
+        (state.mode === "clip" ? " with a shorter clip or lower quality." : "."));
+      p = r.data; misses = 0;
+    } catch (err) {
+      if (err.transient && ++misses < 90) { $("pstatus").textContent = "Reconnecting to the server…"; continue; }
+      throw err;
+    }
     const bar = $("bar");
     if (p.status === "downloading" && p.percent != null) {
       bar.classList.remove("indet"); bar.querySelector("i").style.width = p.percent + "%";

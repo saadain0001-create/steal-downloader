@@ -24,7 +24,10 @@ COOKIES = os.path.join(BASE_DIR, "cookies.txt")  # optional, for login-only post
 # blocks the server ("not a bot" / login required), and never for Pinterest.
 PROXY = os.environ.get("STEAL_PROXY", "").strip()
 JOB_TTL = 60 * 60            # delete finished files after an hour
-MAX_PARALLEL = 3             # downloads running at the same time (others wait in line)
+MAX_PARALLEL = int(os.environ.get("STEAL_MAX_PARALLEL", "3"))  # downloads at once (others wait in line)
+# Small servers: cut clips at the nearest keyframe instead of re-encoding (fast, low memory,
+# but the clip may start a second or two early).
+FAST_CLIPS = os.environ.get("STEAL_FAST_CLIPS") == "1"
 MAX_FILESIZE = 2 * 1024**3   # refuse single files over 2 GB
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0 Safari/537.36")
@@ -279,7 +282,7 @@ def _download(job, url, mode, quality, audio_format, start, end, on_progress, on
         opts["merge_output_format"] = "mp4"
     if mode == "clip":
         opts["download_ranges"] = download_range_func(None, [(start, end)])
-        opts["force_keyframes_at_cuts"] = True
+        opts["force_keyframes_at_cuts"] = not FAST_CLIPS
 
     with yt_dlp.YoutubeDL(opts) as ydl:
         ydl.download([url])

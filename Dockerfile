@@ -18,6 +18,6 @@ COPY --chown=user . .
 RUN chmod +x start.sh
 USER user
 ENV HOME=/home/user PATH=/home/user/.local/bin:/usr/local/bin:$PATH \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 STEAL_FAST_CLIPS=1 STEAL_MAX_PARALLEL=1
 EXPOSE 10000
 CMD ["./start.sh"]
