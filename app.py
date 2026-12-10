@@ -171,7 +171,8 @@ def index():
 def info():
     try:
         url = clean_url((request.json or {}).get("url"))
-        data = extract(url)
+        with slots:  # on small servers, lookups wait their turn too, to stay within memory
+            data = extract(url)
     except Exception as exc:  # yt-dlp raises many types
         return jsonify(error=friendly_error(exc)), 400
 
