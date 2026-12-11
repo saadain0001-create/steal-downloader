@@ -162,9 +162,44 @@ def cleanup_old_jobs():
 
 
 # ---------------------------------------------------------------- routes
+@app.after_request
+def allow_extension(resp):
+    """Let the STEAL Chrome extension (and the installed phone app) call the API."""
+    origin = request.headers.get("Origin", "")
+    if origin.startswith(("chrome-extension://", "moz-extension://")):
+        resp.headers["Access-Control-Allow-Origin"] = origin
+        resp.headers["Access-Control-Allow-Headers"] = "Content-Type"
+        resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+        resp.headers["Access-Control-Allow-Private-Network"] = "true"
+    return resp
+
+
+@app.route("/api/<path:_any>", methods=["OPTIONS"])
+def preflight(_any):
+    return ("", 204)
+
+
 @app.route("/")
 def index():
     return send_from_directory(os.path.join(BASE_DIR, "static"), "index.html")
+
+
+@app.get("/manifest.webmanifest")
+def manifest():
+    return send_from_directory(os.path.join(BASE_DIR, "static"), "manifest.webmanifest",
+                               mimetype="application/manifest+json")
+
+
+@app.get("/sw.js")
+def service_worker():
+    resp = send_from_directory(os.path.join(BASE_DIR, "static"), "sw.js", mimetype="text/javascript")
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+@app.get("/api/ping")
+def ping():
+    return jsonify(app="steal", ok=True)
 
 
 @app.post("/api/info")
